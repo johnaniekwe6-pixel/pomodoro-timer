@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pomodoro Timer</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg: #1a1a2e;
+      --surface: #16213e;
+      --accent: #e94560;
+      --accent2: #0f3460;
+      --text: #eaeaea;
+      --muted: #888;
+      --ring-size: 260px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 36px;
+      padding: 24px;
+    }
+
+    h1 {
+      font-size: 1.1rem;
+      letter-spacing: 0.3em;
+      text-transform: uppercase;
+      color: var(--muted);
+      font-weight: 400;
+    }
+
+    /* Mode tabs */
+    .modes {
+      display: flex;
+      gap: 8px;
+    }
+    .mode-btn {
+      background: none;
+      border: 1px solid #333;
+      color: var(--muted);
+      padding: 6px 18px;
+      border-radius: 20px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+    .mode-btn.active {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    /* Ring */
+    .ring-wrap {
+      position: relative;
+      width: var(--ring-size);
+      height: var(--ring-size);
+    }
+    .ring-wrap svg {
+      transform: rotate(-90deg);
+    }
+    .ring-bg {
+      fill: none;
+      stroke: var(--accent2);
+      stroke-width: 10;
+    }
+    .ring-progress {
+      fill: none;
+      stroke: var(--accent);
+      stroke-width: 10;
+      stroke-linecap: round;
+      transition: stroke-dashoffset 1s linear, stroke 0.4s;
+    }
+    .ring-center {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+    #display {
+      font-size: 3.6rem;
+      font-weight: 300;
+      letter-spacing: 0.05em;
+      font-variant-numeric: tabular-nums;
+      line-height: 1;
+    }
+    #phase-label {
+      font-size: 0.8rem;
+      color: var(--muted);
+      letter-spacing: 0.15em;
+      text-transform: uppercase;
+    }
+
+    /* Controls */
+    .controls {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+    .btn {
+      background: var(--accent);
+      color: #fff;
+      border: none;
+      padding: 14px 40px;
+      border-radius: 30px;
+      font-size: 1rem;
+      cursor: pointer;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      transition: opacity 0.2s, transform 0.1s;
+    }
+    .btn:hover { opacity: 0.85; }
+    .btn:active { transform: scale(0.97); }
+    .btn.secondary {
+      background: none;
+      border: 1px solid #444;
+      color: var(--muted);
+      padding: 14px 24px;
+    }
+
+    /* Duration picker */
+    .settings {
+      display: flex;
+      gap: 24px;
+      align-items: center;
+    }
+    .setting {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+    .setting label {
+      font-size: 0.75rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+    }
+    .setting input[type=number] {
+      background: var(--surface);
+      border: 1px solid #333;
+      color: var(--text);
+      width: 70px;
+      padding: 8px;
+      border-radius: 8px;
+      text-align: center;
+      font-size: 1.1rem;
+      font-family: inherit;
+    }
+    .setting input[type=number]:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    /* Session counter */
+    .sessions {
+      display: flex;
+      gap: 6px;
+    }
+    .pip {
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #333;
+      transition: background 0.3s;
+    }
+    .pip.done { background: var(--accent); }
+
+    /* Pulse animation when running */
+    @keyframes pulse {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.6; }
+    }
+    .ticking #display { animation: pulse 2s ease-in-out infinite; }
+  </style>
+</head>
+<body>
+
+<h1>Pomodoro</h1>
+
+<div class="modes">
+  <button class="mode-btn active" data-mode="work">Work</button>
+  <button class="mode-btn" data-mode="short">Short Break</button>
+  <button class="mode-btn" data-mode="long">Long Break</button>
+</div>
+
+<div class="ring-wrap" id="ringWrap">
+  <svg width="260" height="260" viewBox="0 0 260 260">
+    <circle class="ring-bg" cx="130" cy="130" r="115"/>
+    <circle class="ring-progress" id="ring" cx="130" cy="130" r="115"/>
+  </svg>
+  <div class="ring-center">
+    <div id="display">25:00</div>
+    <div id="phase-label">Focus</div>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn secondary" id="resetBtn">Reset</button>
+  <button class="btn" id="startBtn">Start</button>
+</div>
+
+<div class="settings">
+  <div class="setting">
+    <label>Work (min)</label>
+    <input type="number" id="workMin" value="25" min="1" max="99"/>
+  </div>
+  <div class="setting">
+    <label>Short Break</label>
+    <input type="number" id="shortMin" value="5" min="1" max="99"/>
+  </div>
+  <div class="setting">
+    <label>Long Break</label>
+    <input type="number" id="longMin" value="15" min="1" max="99"/>
+  </div>
+</div>
+
+<div class="sessions" id="pips">
+  <div class="pip"></div>
+  <div class="pip"></div>
+  <div class="pip"></div>
+  <div class="pip"></div>
+</div>
+
+<script>
+  const CIRCUMFERENCE = 2 * Math.PI * 115;
+
+  const ring = document.getElementById('ring');
+  const display = document.getElementById('display');
+  const phaseLabel = document.getElementById('phase-label');
+  const startBtn = document.getElementById('startBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const ringWrap = document.getElementById('ringWrap');
+  const pips = document.getElementById('pips');
+  const workInput = document.getElementById('workMin');
+  const shortInput = document.getElementById('shortMin');
+  const longInput = document.getElementById('longMin');
+
+  ring.style.strokeDasharray = CIRCUMFERENCE;
+  ring.style.strokeDashoffset = 0;
+
+  const modes = { work: 'Focus', short: 'Short Break', long: 'Long Break' };
+  let currentMode = 'work';
+  let totalSeconds = 25 * 60;
+  let remaining = totalSeconds;
+  let running = false;
+  let interval = null;
+  let completedSessions = 0;
+
+  function getDuration(mode) {
+    const val = {
+      work: parseInt(workInput.value) || 25,
+      short: parseInt(shortInput.value) || 5,
+      long: parseInt(longInput.value) || 15,
+    };
+    return val[mode] * 60;
+  }
+
+  function fmt(secs) {
+    const m = String(Math.floor(secs / 60)).padStart(2, '0');
+    const s = String(secs % 60).padStart(2, '0');
+    return `${m}:${s}`;
+  }
+
+  function setRing(frac) {
+    ring.style.strokeDashoffset = CIRCUMFERENCE * (1 - frac);
+  }
+
+  function updateDisplay() {
+    display.textContent = fmt(remaining);
+    setRing(remaining / totalSeconds);
+    document.title = `${fmt(remaining)} — Pomodoro`;
+  }
+
+  function updatePips() {
+    const pipEls = pips.querySelectorAll('.pip');
+    pipEls.forEach((p, i) => {
+      p.classList.toggle('done', i < (completedSessions % 4));
+    });
+  }
+
+  function switchMode(mode) {
+    currentMode = mode;
+    document.querySelectorAll('.mode-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === mode);
+    });
+    phaseLabel.textContent = modes[mode];
+    ring.style.stroke = mode === 'work' ? '#e94560' : '#4fc3f7';
+    stop();
+    totalSeconds = getDuration(mode);
+    remaining = totalSeconds;
+    updateDisplay();
+  }
+
+  function start() {
+    running = true;
+    startBtn.textContent = 'Pause';
+    ringWrap.classList.add('ticking');
+    interval = setInterval(() => {
+      remaining--;
+      updateDisplay();
+      if (remaining <= 0) {
+        clearInterval(interval);
+        running = false;
+        ringWrap.classList.remove('ticking');
+        startBtn.textContent = 'Start';
+        playChime();
+        if (currentMode === 'work') {
+          completedSessions++;
+          updatePips();
+          // auto-suggest next break
+          const next = completedSessions % 4 === 0 ? 'long' : 'short';
+          setTimeout(() => switchMode(next), 800);
+        } else {
+          setTimeout(() => switchMode('work'), 800);
+        }
+      }
+    }, 1000);
+  }
+
+  function pause() {
+    clearInterval(interval);
+    running = false;
+    startBtn.textContent = 'Resume';
+    ringWrap.classList.remove('ticking');
+  }
+
+  function stop() {
+    clearInterval(interval);
+    running = false;
+    startBtn.textContent = 'Start';
+    ringWrap.classList.remove('ticking');
+    document.title = 'Pomodoro';
+  }
+
+  startBtn.addEventListener('click', () => {
+    if (running) pause(); else start();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    stop();
+    totalSeconds = getDuration(currentMode);
+    remaining = totalSeconds;
+    updateDisplay();
+  });
+
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchMode(btn.dataset.mode));
+  });
+
+  [workInput, shortInput, longInput].forEach(inp => {
+    inp.addEventListener('change', () => {
+      if (!running) {
+        totalSeconds = getDuration(currentMode);
+        remaining = totalSeconds;
+        updateDisplay();
+      }
+    });
+  });
+
+  // Synthesized chime using Web Audio API
+  function playChime() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [523.25, 659.25, 783.99, 1046.50]; // C5 E5 G5 C6
+      notes.forEach((freq, i) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.type = 'sine';
+        osc.frequency.value = freq;
+        const t = ctx.currentTime + i * 0.35;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.4, t + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 1.2);
+        osc.start(t);
+        osc.stop(t + 1.2);
+      });
+    } catch (e) {
+      // Audio not available, silent fallback
+    }
+  }
+
+  // Init
+  updateDisplay();
+  updatePips();
+</script>
+</body>
+</html>
